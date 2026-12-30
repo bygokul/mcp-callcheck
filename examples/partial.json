@@ -1,0 +1,4 @@
+[
+  {"name": "find_books", "arguments": {"author": "sample", "limit": 5}},
+  {"name": "find_books", "arguments": {"author": "sample", "limit": 25}}
+]

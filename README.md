@@ -32,6 +32,23 @@ python callcheck.py examples/before.json examples/before.json examples/calls.jso
 python -m unittest -v
 ```
 
+## Which tools did the calls miss?
+
+Try the same catalogs with two searches and no calls to `list_genres`.
+
+```sh
+python callcheck.py examples/before.json examples/after.json examples/partial.json
+```
+
+```text
+No saved calls for ["list_genres"]
+2 calls checked, 0 regressions
+```
+
+Both searches pass, so the command exits 0. The candidate dropped `list_genres`, but neither search exercises it. Add a saved call for that tool to turn the gap into a failing check.
+
+The JSON field `uncovered` lists baseline tools with no saved calls, sorted by name. One valid baseline call covers a tool, even if the candidate rejects it. Other argument combinations can still fail. When every tool has a call, `uncovered` is `[]` and the text warning disappears.
+
 ## Input
 
 The first two files contain the result object from `tools/list`, with a single complete `tools` array. Combine paginated results first. The third file contains an array of `tools/call` parameter objects. Omitted arguments default to an empty object. Use synthetic cases that cover boundaries and optional fields.

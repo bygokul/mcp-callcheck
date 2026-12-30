@@ -102,7 +102,12 @@ def read(path: Path):
         return json.loads(path.read_text(encoding="utf-8"), parse_constant=invalid_number,
                           object_pairs_hook=unambiguous)
     except (OSError, ValueError) as exc:
-        raise ValueError(f"cannot read {path.name} as unambiguous JSON") from exc
+        raise ValueError(f"cannot read {display(path.name)} as unambiguous JSON") from exc
+
+
+def display(value: str) -> str:
+    """Keep identifiers on one line, even when they contain control characters."""
+    return value if value.isprintable() else json.dumps(value)
 
 
 def main() -> int:
@@ -123,12 +128,18 @@ def main() -> int:
         print("Input error: schema or call could not be evaluated", file=sys.stderr)
         return 2
 
+    uncovered = sorted(old.keys() - {call["name"] for call in calls})
     if options.json:
-        print(json.dumps({"checked": len(calls), "regressions": [asdict(f) for f in findings]},
-                         indent=2))
+        print(json.dumps({
+            "checked": len(calls),
+            "regressions": [asdict(f) for f in findings],
+            "uncovered": uncovered,
+        }, indent=2))
     else:
         for f in findings:
-            print(f"case {f.case}  {f.tool}  {f.path or '(root)'}  {f.reason}")
+            print(f"case {f.case}  {display(f.tool)}  {display(f.path) or '(root)'}  {f.reason}")
+        if uncovered:
+            print(f"No saved calls for {json.dumps(uncovered)}")
         print(f"{len(calls)} calls checked, {len(findings)} regressions")
     return 1 if findings else 0
 
