@@ -1,0 +1,16 @@
+{
+  "tools": [
+    {
+      "name": "find_books",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "author": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1}
+        },
+        "required": ["author"]
+      }
+    },
+    {"name": "list_genres", "inputSchema": {"type": "object"}}
+  ]
+}

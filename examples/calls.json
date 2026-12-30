@@ -1,0 +1,5 @@
+[
+  {"name": "find_books", "arguments": {"author": "Ursula Le Guin", "limit": 5}},
+  {"name": "find_books", "arguments": {"author": "Octavia Butler", "limit": 50}},
+  {"name": "list_genres"}
+]
