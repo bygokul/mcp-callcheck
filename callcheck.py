@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -87,8 +88,11 @@ def compare(before: dict, after: dict, calls: list) -> list[Finding]:
 
 
 def read(path: Path):
-    def invalid_number(_):
-        raise ValueError("non-finite JSON number")
+    def finite_float(text):
+        number = float(text)
+        if not math.isfinite(number):
+            raise ValueError("non-finite JSON number")
+        return number
 
     def unambiguous(pairs):
         result = {}
@@ -99,7 +103,8 @@ def read(path: Path):
         return result
 
     try:
-        return json.loads(path.read_text(encoding="utf-8"), parse_constant=invalid_number,
+        return json.loads(path.read_text(encoding="utf-8"), parse_constant=finite_float,
+                          parse_float=finite_float,
                           object_pairs_hook=unambiguous)
     except (OSError, ValueError) as exc:
         raise ValueError(f"cannot read {display(path.name)} as unambiguous JSON") from exc

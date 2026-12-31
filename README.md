@@ -72,6 +72,7 @@ A bad baseline makes the whole run inconclusive. Counting it as a regression wou
 
 ## Limits
 
+- Fractions and exponents use Python floats. Values that overflow to infinity make the entire input inconclusive (exit 2). Rounding can make distinct numbers equal, and very small values such as `1e-400` round to zero. Avoid relying on exact decimal comparisons.
 - Coverage depends on the calls you supply. Passing ten cases says nothing about an eleventh.
 - The check covers input shape. It cannot detect changes to results, permissions, side effects or the meaning of an argument.
 - Use trusted, self-contained JSON Schema 2020-12 documents. Reference keywords are rejected, including local references. Format annotations are not enforced.

@@ -74,6 +74,19 @@ class Contracts(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read(path)
 
+    def test_exponent_overflow_is_inconclusive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "calls.json")
+            catalog_path = EXAMPLES / "before.json"
+            for number in ("1e400", "-1e400", "Infinity", "-Infinity"):
+                with self.subTest(number=number):
+                    path.write_text('[{"name":"list_genres","arguments":{"n":' + number + '}}]')
+                    code, out, err = self.run_cli(catalog_path, catalog_path, path)
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn("cannot read", err)
+            path.write_text("[1e308, -2.5e-3, 42, 1e-400]")
+            self.assertEqual(read(path), [1e308, -0.0025, 42, 0.0])
+
     def run_cli(self, baseline, candidate, calls, *, as_json=True):
         out, err = io.StringIO(), io.StringIO()
         argv = ["callcheck", str(baseline), str(candidate), str(calls)]
