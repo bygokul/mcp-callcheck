@@ -20,19 +20,35 @@ class Finding:
     path: str = ""
 
 
-def check_dialect(value: object) -> None:
-    """Only accept self-contained schemas. No external lookups."""
-    if isinstance(value, dict):
-        if "$ref" in value or "$dynamicRef" in value:
-            raise ValueError("expand schema references before replay")
-        dialect = value.get("$schema", "https://json-schema.org/draft/2020-12/schema")
-        if dialect != "https://json-schema.org/draft/2020-12/schema":
-            raise ValueError("expected JSON Schema 2020-12")
-        for item in value.values():
-            check_dialect(item)
-    elif isinstance(value, list):
-        for item in value:
-            check_dialect(item)
+DIALECT = "https://json-schema.org/draft/2020-12/schema"
+
+# Where Draft 2020-12 puts subschemas. Its meta-schema still describes the
+# deprecated "definitions" and "dependencies" this way, so they stay strict.
+ONE_SCHEMA = {"additionalProperties", "contains", "contentSchema", "else", "if", "items",
+              "not", "propertyNames", "then", "unevaluatedItems", "unevaluatedProperties"}
+SCHEMA_LISTS = {"allOf", "anyOf", "oneOf", "prefixItems"}
+SCHEMA_MAPS = {"$defs", "definitions", "dependencies", "dependentSchemas",
+               "patternProperties", "properties"}
+
+
+def check_dialect(schema: object) -> None:
+    """Refuse references and other dialects wherever 2020-12 expects a schema."""
+    if not isinstance(schema, dict):
+        return  # Booleans are complete schemas; check_schema judges other types.
+    if "$ref" in schema or "$dynamicRef" in schema:
+        raise ValueError("expand schema references before replay")
+    if schema.get("$schema", DIALECT) != DIALECT:
+        raise ValueError("expected JSON Schema 2020-12")
+    for keyword, value in schema.items():
+        if keyword in ONE_SCHEMA:
+            check_dialect(value)
+        elif keyword in SCHEMA_LISTS and isinstance(value, list):
+            for item in value:
+                check_dialect(item)
+        elif keyword in SCHEMA_MAPS and isinstance(value, dict):
+            for item in value.values():  # Keys are names, even "$ref".
+                check_dialect(item)
+        # Everything else is literal data or a keyword the validator ignores.
 
 
 def catalog(document: object) -> dict[str, Draft202012Validator]:

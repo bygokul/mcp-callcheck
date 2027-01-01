@@ -6,7 +6,7 @@ Callcheck takes two snapshots of an MCP tool catalog and replays saved argument 
 
 ## Try a breaking change
 
-Use Python 3.10+ in a fresh environment.
+Use Python 3.10+ in a fresh environment. Install the requirements even when upgrading. With `jsonschema` 4.23.0, a valid argument covered by `additionalProperties` can be incorrectly rejected by `unevaluatedProperties`.
 
 ```sh
 python3 -m venv .venv
@@ -75,5 +75,5 @@ A bad baseline makes the whole run inconclusive. Counting it as a regression wou
 - Fractions and exponents use Python floats. Values that overflow to infinity make the entire input inconclusive (exit 2). Rounding can make distinct numbers equal, and very small values such as `1e-400` round to zero. Avoid relying on exact decimal comparisons.
 - Coverage depends on the calls you supply. Passing ten cases says nothing about an eleventh.
 - The check covers input shape. It cannot detect changes to results, permissions, side effects or the meaning of an argument.
-- Use trusted, self-contained JSON Schema 2020-12 documents. Reference keywords are rejected, including local references. Format annotations are not enforced.
+- Use trusted, self-contained JSON Schema 2020-12 documents. `$ref` and `$dynamicRef` at schema positions are rejected, including local references. Literal data and property names that look like keywords are not references. Unknown keywords are ignored. Format annotations are not enforced.
 - Reports include tool names and paths. Keep real credentials, sensitive keys and production payloads out of fixtures.

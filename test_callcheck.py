@@ -9,6 +9,24 @@ from unittest.mock import patch
 
 from callcheck import Finding, catalog, compare, main, read
 
+from jsonschema import Draft202012Validator
+
+# Listed separately from callcheck.py so that dropping an entry there fails a test.
+ONE = ("additionalProperties", "contains", "contentSchema", "else", "if", "items", "not",
+       "propertyNames", "then", "unevaluatedItems", "unevaluatedProperties")
+LISTS = ("allOf", "anyOf", "oneOf", "prefixItems")
+MAPS = ("$defs", "definitions", "dependencies", "dependentSchemas", "patternProperties",
+        "properties")
+NOT_SCHEMAS = ("const", "dependentRequired", "enum", "exclusiveMaximum", "exclusiveMinimum",
+               "format", "maxContains", "maxItems", "maxLength", "maxProperties", "maximum",
+               "minContains", "minItems", "minLength", "minProperties", "minimum",
+               "multipleOf", "pattern", "required", "type", "uniqueItems")
+
+# These references resolve nowhere, so following one raises without using the network.
+MARKERS = ({"$ref": "#/missing"}, {"$dynamicRef": "#missing"},
+           {"$schema": "http://json-schema.org/draft-07/schema#"})
+REFUSED = "expand schema references|expected JSON Schema 2020-12"
+
 EXAMPLES = Path(__file__).parent / "examples"
 
 
@@ -65,6 +83,84 @@ class Contracts(unittest.TestCase):
         for key in ("$ref", "$dynamicRef", "$schema"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 catalog(tool(properties={"book": {key: "https://example.org/book"}}))
+
+    def test_refuses_markers_at_every_schema_position(self):
+        for bad in MARKERS:
+            for rules in (bad,
+                          *({key: bad} for key in ONE),
+                          *({key: [True, bad]} for key in LISTS),
+                          *({key: {"x": bad}} for key in MAPS),
+                          {"properties": {"x": {"items": {"anyOf": [{"not": bad}]}}}}):
+                with self.subTest(rules=rules), self.assertRaisesRegex(ValueError, REFUSED):
+                    catalog(tool(**rules))
+
+    def test_property_named_after_a_literal_keyword_is_still_a_schema(self):
+        for bad in MARKERS:
+            for name in ("const", "enum", "default", "examples", "$ref", "$dynamicRef", "$schema"):
+                with self.subTest(name=name, bad=bad), \
+                        self.assertRaisesRegex(ValueError, REFUSED):
+                    catalog(tool(properties={name: bad}))
+
+    def test_accepts_markers_in_literals_and_unknown_keywords(self):
+        for marker in MARKERS:
+            # The second form looks like a schema but is still data.
+            for data in (marker, {"properties": {"x": marker}, "allOf": [marker]}):
+                calls = [{"name": "search", "arguments": {"book": data}}]
+                for rules in ({"const": data}, {"enum": [data]}, {"default": data},
+                              {"examples": [data]}, {"x-note": data}):
+                    with self.subTest(rules=rules):
+                        new = catalog(tool(properties={"book": rules}))
+                        self.assertEqual(compare(self.before, new, calls), [])
+
+    def test_literal_in_additional_properties_with_unevaluated_check(self):
+        data = {"$ref": "#/missing"}
+        new = catalog(tool(additionalProperties={"const": data}, unevaluatedProperties=False))
+        calls = [{"name": "search", "arguments": {name: data}} for name in ("const", "book")]
+        self.assertEqual(compare(self.before, new, calls), [])
+
+    def test_accepts_markers_as_names(self):
+        for name in ("$ref", "$dynamicRef", "$schema"):
+            for rules in (*({key: {name: True}} for key in MAPS),
+                          {"dependentRequired": {name: ["id"]}}):
+                with self.subTest(rules=rules):
+                    catalog(tool(**rules))
+            new = catalog(tool(properties={name: {"type": "string"}}))
+            calls = [{"name": "search", "arguments": {name: value}} for value in ("a", 1)]
+            self.assertEqual(compare(self.before, new, calls),
+                             [Finding(2, "search", "type", f"/{name}")])
+
+    def test_boolean_schemas_and_explicit_dialect(self):
+        new = catalog(tool(**{"$schema": "https://json-schema.org/draft/2020-12/schema"},
+                           additionalProperties=False, allOf=[True],
+                           properties={"book": True}))
+        calls = [{"name": "search", "arguments": {"book": 1}}]
+        self.assertEqual(compare(self.before, new, calls), [])
+
+    def test_reference_in_a_malformed_container_is_an_invalid_schema(self):
+        bad = {"$ref": "#/missing"}
+        for rules in ({"items": [bad]}, {"allOf": {"x": bad}}, {"properties": [bad]}):
+            with self.subTest(rules=rules), \
+                    self.assertRaisesRegex(ValueError, "invalid inputSchema"):
+                catalog(tool(**rules))
+
+    def test_cli_separates_literals_from_references_without_leaking_values(self):
+        sent, other = {"$ref": "saved-argument"}, {"$ref": "schema-text"}
+        calls = [{"name": "search", "arguments": {"book": sent}}]
+        for expected, rules in ((0, {"const": sent}), (1, {"const": other}), (2, other)):
+            for as_json in (True, False):
+                with self.subTest(expected=expected, as_json=as_json):
+                    code, out, err = self.run_cases(
+                        tool(), tool(properties={"book": rules}), calls, as_json=as_json)
+                    self.assertEqual(code, expected)
+                    self.assertNotIn("saved-argument", out + err)
+                    self.assertNotIn("schema-text", out + err)
+                    if expected == 2:
+                        self.assertEqual(out, "")
+                        self.assertIn("expand schema references", err)
+
+    def test_every_evaluated_keyword_is_classified(self):
+        known = {"$ref", "$dynamicRef", *ONE, *LISTS, *MAPS, *NOT_SCHEMAS}
+        self.assertEqual(set(Draft202012Validator.VALIDATORS) - known, set())
 
     def test_ambiguous_json(self):
         with tempfile.TemporaryDirectory() as directory:
